@@ -100,6 +100,8 @@ module.exports = {
 
       db.prepare('DELETE FROM grinches').run();
 
+     
+
       await stripRole(
         interaction.guild,
         config.roles.grinch,
@@ -121,7 +123,7 @@ module.exports = {
         WHERE id = 1
       `).run(startedAt, startedAt);
 
-      logEvent(`🎄 The Santa vs Grinch event was started by ${interaction.user}.`);
+     logEvent(`🎄 The Santa vs Grinch event was started by ${interaction.user}.`);
 
       const roleWarning = config.roles.grinch
         ? ''
@@ -292,7 +294,7 @@ module.exports = {
           'Santa vs Grinch event ended'
         );
 
-        logEvent(
+          logEvent(
           `🏁 The event was ended by ${interaction.user}. ` +
           `Santa roles removed: ${santaResult.removed} (failed: ${santaResult.failed}). ` +
           `Grinch roles removed: ${grinchResult.removed} (failed: ${grinchResult.failed}).`
