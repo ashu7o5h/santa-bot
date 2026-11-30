@@ -35,6 +35,14 @@ const countToRecipient = db.prepare(`
     AND receiver_id = ?
 `);
 
+const isActiveGrinch = db.prepare(`
+  SELECT 1
+  FROM grinches
+  WHERE user_id = ?
+    AND expires_at > ?
+  LIMIT 1
+`);
+
 const deductGift = db.prepare(`
   UPDATE santas
   SET gifts_left = gifts_left - 1
@@ -64,6 +72,7 @@ const errorMessages = {
   no_gifts: () => 'You have no gifts left for this Santa term.',
   cooldown: result => `You need to wait before giving another gift. You can gift again <t:${Math.ceil(result.readyAt / 1000)}:R>.`,
   recipient_cap: () => `You have already given ${maxPerRecipient} gifts to that member during this Santa term. Choose someone else.`,
+  grinch_recipient: () => 'Grinches cannot receive gifts right now. Choose someone else.',
   missing: () => 'That person is not a member of this server.',
   bot: () => 'You cannot give gifts to bots.',
   self: () => 'You cannot give a gift to yourself.'
@@ -75,6 +84,8 @@ const processGift = db.transaction((giverId, receiverId, interactionId, now, rec
   if (!state || !state.started_at) return { error: 'not_started' };
   if (state.ends_at) return { error: 'ended' };
   if (state.paused) return { error: 'paused' };
+
+  if (isActiveGrinch.get(receiverId, now)) return { error: 'grinch_recipient' };
 
   if (exempt) {
     if (recipientProblem) return { error: recipientProblem };
