@@ -95,7 +95,52 @@ client.on(Events.MessageCreate, (message) => {
   }
 });
 
-client.on(Events.MessageCreate, (message) => {
+client.on(Events.MessageCreate, async (message) => {
+  if (message.author.bot || message.webhookId) return;
+
+  if (!message.guild) {
+    const match = message.content.trim().match(/^\.page\s+(\d+)$/i);
+
+    if (!match) return;
+
+    const page = Number(match[1]);
+
+    if (!Number.isSafeInteger(page) || page < 1) {
+      return message.reply('Please provide a valid page number.');
+    }
+
+    const statusCommand = client.commands.get('status');
+
+    if (!statusCommand) return;
+
+    const state = db.prepare(`
+      SELECT paused, paused_at, started_at, ends_at
+      FROM event_state
+      WHERE id = 1
+    `).get();
+
+    if (!state || !state.started_at) {
+      return message.reply('The event has not started yet.');
+    }
+
+    if (state.ends_at) {
+      return message.reply('The event has ended.');
+    }
+
+    const content = statusCommand.buildPage(page, state);
+
+    if (!content) {
+      return message.reply('That page does not exist. Please try another page number.');
+    }
+
+    return message.reply({
+      content,
+      allowedMentions: { parse: [] }
+    });
+  }
+
+  if (message.guild.id !== config.guildId) return;
+
   handleCommandMessage(client, message).catch(error => {
     console.error('Command handling failed:', error);
   });
