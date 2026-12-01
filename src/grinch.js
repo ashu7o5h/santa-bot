@@ -10,23 +10,14 @@ const durationMs = (Number(config.settings.grinchDurationHours) || 24) * HOUR_MS
 const cooldownMs = (Number(config.settings.grinchCooldownMinutes) || 20) * MINUTE_MS;
 const immunityMs = (Number(config.settings.grinchImmunityHours) || 1) * HOUR_MS;
 const maxPercent = Number(config.settings.maxGrinchPercent) || 30;
-const minimumMessages = Number(config.settings.santaEligibilityMessages) || 500;
 
 let maintaining = false;
+let memberPoolSize = 0;
 
 const getState = db.prepare(`
   SELECT paused, started_at, ends_at
   FROM event_state
   WHERE id = 1
-`);
-
-const countEligible = db.prepare(`
-  SELECT COUNT(*) AS total
-  FROM participants p
-  JOIN users u ON u.user_id = p.user_id
-  WHERE p.guild_id = ?
-    AND u.opted_out = 0
-    AND u.msg_count >= ?
 `);
 
 const countActive = db.prepare(`
@@ -47,14 +38,23 @@ const getOptedOut = db.prepare(`
   WHERE user_id = ?
 `);
 
-const isParticipant = db.prepare(`
-  SELECT 1
-  FROM participants p
-  JOIN users u ON u.user_id = p.user_id
-  WHERE p.guild_id = ?
-    AND p.user_id = ?
-    AND u.opted_out = 0
-    AND u.msg_count >= ?
+const getOptedOutIds = db.prepare(`
+  SELECT user_id
+  FROM users
+  WHERE opted_out = 1
+`);
+
+const getActiveSantaIds = db.prepare(`
+  SELECT user_id
+  FROM santas
+  WHERE expires_at > ?
+`);
+
+const getBlockedGrinchIds = db.prepare(`
+  SELECT user_id
+  FROM grinches
+  WHERE expires_at > ?
+    OR (immune_until IS NOT NULL AND immune_until > ?)
 `);
 
 const isActiveSanta = db.prepare(`
@@ -93,23 +93,6 @@ const deleteReservation = db.prepare(`
   WHERE user_id = ?
     AND is_original = ?
     AND expires_at = ?
-`);
-
-const getCandidates = db.prepare(`
-  SELECT p.user_id
-  FROM participants p
-  JOIN users u ON u.user_id = p.user_id
-  WHERE p.guild_id = ?
-    AND u.opted_out = 0
-    AND u.msg_count >= ?
-    AND p.user_id NOT IN (
-      SELECT user_id FROM santas WHERE expires_at > ?
-    )
-    AND p.user_id NOT IN (
-      SELECT user_id FROM grinches
-      WHERE expires_at > ?
-        OR (immune_until IS NOT NULL AND immune_until > ?)
-    )
 `);
 
 const purgeExpiredInfections = db.prepare(`
@@ -155,6 +138,39 @@ const hasActiveOriginal = db.prepare(`
   LIMIT 1
 `);
 
+function shuffle(array) {
+  for (let i = array.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [array[i], array[j]] = [array[j], array[i]];
+  }
+
+  return array;
+}
+
+function getCap() {
+  return Math.max(1, Math.floor((memberPoolSize * maxPercent) / 100));
+}
+
+function refreshPoolSize(guild) {
+  const optedOut = new Set(getOptedOutIds.all().map(row => row.user_id));
+  let count = 0;
+
+  for (const member of guild.members.cache.values()) {
+    if (member.user.bot) continue;
+    if (config.roles.staff && member.roles.cache.has(config.roles.staff)) continue;
+    if (optedOut.has(member.id)) continue;
+
+    count++;
+  }
+
+  memberPoolSize = count;
+}
+
+async function getGuild(client) {
+  return client.guilds.cache.get(config.guildId)
+    || client.guilds.fetch(config.guildId);
+}
+
 const reserveInfectionTx = db.transaction((infectorId, targetId, now, targetProblem) => {
   const state = getState.get();
 
@@ -184,7 +200,6 @@ const reserveInfectionTx = db.transaction((infectorId, targetId, now, targetProb
     return { error: 'target_opted_out' };
   }
 
-
   const existing = getGrinch.get(targetId);
 
   if (existing && existing.expires_at > now) return { error: 'already_grinch' };
@@ -196,7 +211,7 @@ const reserveInfectionTx = db.transaction((infectorId, targetId, now, targetProb
   if (isActiveSanta.get(targetId, now)) return { error: 'target_santa' };
 
   const active = countActive.get(now).total;
-  const cap = Math.max(1, Math.floor((countEligible.get(config.guildId, minimumMessages).total * maxPercent) / 100));
+  const cap = getCap();
 
   if (active + 1 > cap) return { error: 'cap', cap };
 
@@ -239,9 +254,8 @@ const reserveOriginalTx = db.transaction((userId, expiresAt, now) => {
   if (isActiveSanta.get(userId, now)) return { error: 'unavailable' };
 
   const active = countActive.get(now).total;
-  const cap = Math.max(1, Math.floor((countEligible.get(config.guildId, minimumMessages).total * maxPercent) / 100));
 
-  if (active + 1 > cap) return { error: 'cap' };
+  if (active + 1 > getCap()) return { error: 'cap' };
 
   upsertGrinch.run(userId, 1, expiresAt, null, expiresAt + immunityMs);
 
@@ -252,20 +266,6 @@ const retireOriginalsTx = db.transaction((cutoff, now) => {
   deleteRetiredOriginals.run(cutoff, now);
   flipRetiredOriginals.run(cutoff);
 });
-
-function shuffle(array) {
-  for (let i = array.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [array[i], array[j]] = [array[j], array[i]];
-  }
-
-  return array;
-}
-
-async function getGuild(client) {
-  return client.guilds.cache.get(config.guildId)
-    || client.guilds.fetch(config.guildId);
-}
 
 function retireOriginals(cutoff, now) {
   const retiring = getRetiringOriginals.all(cutoff).map(row => row.user_id);
@@ -355,18 +355,25 @@ async function syncGrinchRoles(guild) {
 async function drawOriginal(guild, expiresAt) {
   const now = Date.now();
 
+  const busyIds = new Set([
+    ...getActiveSantaIds.all(now).map(row => row.user_id),
+    ...getBlockedGrinchIds.all(now, now).map(row => row.user_id)
+  ]);
+
+  const optedOutIds = new Set(getOptedOutIds.all().map(row => row.user_id));
+
   const candidates = shuffle(
-    getCandidates.all(config.guildId, minimumMessages, now, now, now)
+    [...guild.members.cache.values()].filter(member => {
+      if (member.user.bot) return false;
+      if (busyIds.has(member.id) || optedOutIds.has(member.id)) return false;
+      if (config.roles.staff && member.roles.cache.has(config.roles.staff)) return false;
+
+      return true;
+    })
   );
 
-  for (const candidate of candidates) {
-    const member = await guild.members.fetch(candidate.user_id).catch(() => null);
-
-    if (!member || member.user.bot) continue;
-
-    if (config.roles.staff && member.roles.cache.has(config.roles.staff)) continue;
-
-    const reserved = reserveOriginalTx.immediate(candidate.user_id, expiresAt, Date.now());
+  for (const member of candidates) {
+    const reserved = reserveOriginalTx.immediate(member.id, expiresAt, Date.now());
 
     if (reserved.error === 'cap' || reserved.error === 'event_closed') return null;
     if (!reserved.ok) continue;
@@ -396,6 +403,7 @@ async function rotateOriginalGrinch(client, expiresAt) {
     const guild = await getGuild(client);
     const now = Date.now();
 
+    refreshPoolSize(guild);
     retireOriginals(now, now);
 
     if (!hasActiveOriginal.get(now)) {
@@ -431,6 +439,7 @@ async function maintainGrinches(client) {
     const guild = await getGuild(client);
     const now = Date.now();
 
+    refreshPoolSize(guild);
     purgeExpiredInfections.run(now, now);
     retireOriginals(now - ORIGINAL_GRACE_MS, now);
 
@@ -449,6 +458,8 @@ async function startGrinchScheduler(client) {
     const guild = await getGuild(client);
 
     await guild.members.fetch();
+
+    refreshPoolSize(guild);
   } catch (error) {
     console.error('Could not load server members for the Grinch scheduler:', error);
   }
