@@ -4,13 +4,16 @@ const {
   Client,
   Collection,
   GatewayIntentBits,
-  Events
+  Events,
+  MessageFlags
 } = require('discord.js');
 
 const config = require('./config');
 const db = require('./database');
 const { setLogClient, logEvent } = require('./logger');
 const { handleRoleChange } = require('./roles');
+const { checkAccess } = require('./access');
+const { handleCommandMessage, PREFIX } = require('./prefix');
 const { startSantaScheduler } = require('./santascheduler');
 const { startGrinchScheduler } = require('./grinch');
 
@@ -34,7 +37,7 @@ for (const file of fs.readdirSync(commandsPath).filter(f => f.endsWith('.js'))) 
 
 client.once(Events.ClientReady, (readyClient) => {
   console.log(`Logged in as ${readyClient.user.tag}`);
-  console.log('Santa vs Grinch foundation is online.');
+  console.log(`Santa vs Grinch foundation is online. Command prefix: ${PREFIX}`);
 
   setLogClient(readyClient);
   logEvent('🤖 The Santa vs Grinch bot is online.');
@@ -45,7 +48,6 @@ client.once(Events.ClientReady, (readyClient) => {
 
 client.on(Events.GuildMemberUpdate, handleRoleChange);
 
-// LIVE MESSAGE TRACKER
 client.on(Events.MessageCreate, (message) => {
   if (!message.guild) return;
   if (message.guild.id !== config.guildId) return;
@@ -93,7 +95,12 @@ client.on(Events.MessageCreate, (message) => {
   }
 });
 
-// SLASH COMMAND HANDLER
+client.on(Events.MessageCreate, (message) => {
+  handleCommandMessage(client, message).catch(error => {
+    console.error('Command handling failed:', error);
+  });
+});
+
 client.on(Events.InteractionCreate, async (interaction) => {
   if (!interaction.isChatInputCommand()) return;
 
@@ -101,6 +108,15 @@ client.on(Events.InteractionCreate, async (interaction) => {
   if (!command) return;
 
   try {
+    const denial = checkAccess(interaction);
+
+    if (denial) {
+      return interaction.reply({
+        content: denial,
+        flags: MessageFlags.Ephemeral
+      });
+    }
+
     await command.execute(interaction);
   } catch (error) {
     console.error(`Command /${interaction.commandName} failed:`, error);

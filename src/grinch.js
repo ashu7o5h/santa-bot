@@ -184,9 +184,6 @@ const reserveInfectionTx = db.transaction((infectorId, targetId, now, targetProb
     return { error: 'target_opted_out' };
   }
 
-  if (!isParticipant.get(config.guildId, targetId, minimumMessages)) {
-    return { error: 'not_participant' };
-  }
 
   const existing = getGrinch.get(targetId);
 
