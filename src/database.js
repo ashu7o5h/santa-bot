@@ -121,6 +121,10 @@ if (!userColumns.some(column => column.name === 'live_msg_count')) {
   `);
 }
 
+if (!userColumns.some(column => column.name === 'manual_participant')) {
+  db.exec('ALTER TABLE users ADD COLUMN manual_participant INTEGER NOT NULL DEFAULT 0');
+}
+
 // Track whether the initial historical scan has completed.
 db.exec(`
   CREATE TABLE IF NOT EXISTS count_state (
