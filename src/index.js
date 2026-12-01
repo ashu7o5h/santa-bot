@@ -5,7 +5,8 @@ const {
   Collection,
   GatewayIntentBits,
   Events,
-  MessageFlags
+  MessageFlags,
+  Partials
 } = require('discord.js');
 
 const config = require('./config');
