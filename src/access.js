@@ -13,8 +13,10 @@ const RULES = {
   appoint: 'special',
   removerole: 'special',
   event: 'special',
-  addparticipant: 'special'
+  addparticipant: 'special',
+  heal: 'santa',
 };
+
 
 const hasActiveSanta = db.prepare(`
   SELECT 1

@@ -516,11 +516,11 @@ module.exports = {
 
         db.prepare(`DELETE FROM participants WHERE guild_id = ?`).run(guildId);
 
-        const addParticipant = db.prepare(`
+                const addParticipant = db.prepare(`
           INSERT OR IGNORE INTO participants (guild_id, user_id, registered_at)
           SELECT ?, user_id, ?
           FROM users
-          WHERE user_id = ? AND msg_count >= ${MINIMUM} AND opted_out = 0
+          WHERE user_id = ? AND (msg_count >= ${MINIMUM} OR manual_participant = 1) AND opted_out = 0
         `);
 
         const ts = Date.now();

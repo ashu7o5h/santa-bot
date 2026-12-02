@@ -26,7 +26,7 @@ module.exports = {
   giftAllowedUserIds: parseIdList(process.env.SENIOR_USER_IDS),
   settings: {
     santaEligibilityMessages: 500,
-    santaMaxActive: 3,
+    santaMaxActive: 5,
     santaDurationHours: 24,
     santaGifts: 10,
     giftCooldownMinutes: 5,
@@ -35,6 +35,8 @@ module.exports = {
     grinchCooldownMinutes: 20,
     grinchImmunityHours: 1,
     maxGrinchPercent: 80,
+    healCooldownMinutes: 30,
+    healImmunityMinutes: 10,
     messageCountGapSeconds: 10,
     minimumMessageLength: 5,
   },

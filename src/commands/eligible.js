@@ -64,7 +64,7 @@ module.exports = {
         JOIN users u ON u.user_id = p.user_id
         WHERE p.guild_id = ?
           AND u.opted_out = 0
-          AND u.msg_count >= ?
+          AND (u.msg_count >= ? OR u.manual_participant = 1)
         ORDER BY u.msg_count DESC
       `).all(interaction.guild.id, minimum);
 
