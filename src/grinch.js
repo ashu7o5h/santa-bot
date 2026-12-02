@@ -152,13 +152,11 @@ function getCap() {
 }
 
 function refreshPoolSize(guild) {
-  const optedOut = new Set(getOptedOutIds.all().map(row => row.user_id));
   let count = 0;
 
   for (const member of guild.members.cache.values()) {
     if (member.user.bot) continue;
     if (config.roles.staff && member.roles.cache.has(config.roles.staff)) continue;
-    if (optedOut.has(member.id)) continue;
 
     count++;
   }
@@ -193,12 +191,6 @@ const reserveInfectionTx = db.transaction((infectorId, targetId, now, targetProb
   }
 
   if (targetProblem) return { error: targetProblem };
-
-  const targetOptOut = getOptedOut.get(targetId);
-
-  if (targetOptOut && targetOptOut.opted_out === 1) {
-    return { error: 'target_opted_out' };
-  }
 
   const existing = getGrinch.get(targetId);
 
@@ -360,12 +352,10 @@ async function drawOriginal(guild, expiresAt) {
     ...getBlockedGrinchIds.all(now, now).map(row => row.user_id)
   ]);
 
-  const optedOutIds = new Set(getOptedOutIds.all().map(row => row.user_id));
-
   const candidates = shuffle(
     [...guild.members.cache.values()].filter(member => {
       if (member.user.bot) return false;
-      if (busyIds.has(member.id) || optedOutIds.has(member.id)) return false;
+      if (busyIds.has(member.id)) return false;
       if (config.roles.staff && member.roles.cache.has(config.roles.staff)) return false;
 
       return true;
