@@ -128,9 +128,9 @@ const saveSelection = db.transaction((candidates, expiresAt, preexisting) => {
     );
   }
 
-  saveDrawResult.run(
+    saveDrawResult.run(
     JSON.stringify(kept.map(member => member.id)),
-    expiresAt
+    kept.length > 0 ? expiresAt : current + 5 * 60 * 1000
   );
 
   return { aborted: false, kept, skipped };
@@ -194,8 +194,8 @@ async function drawSantaGroup(client) {
 
     const configuredMax = Number(config.settings.santaMaxActive);
     const maxActive = Number.isInteger(configuredMax) && configuredMax > 0
-      ? Math.min(3, configuredMax)
-      : 3;
+      ? configuredMax
+      : 5;
 
     const activeRecords = db.prepare(`
       SELECT user_id, expires_at
@@ -224,13 +224,13 @@ async function drawSantaGroup(client) {
       return;
     }
 
-    const participants = db.prepare(`
+        const participants = db.prepare(`
       SELECT p.user_id
       FROM participants p
       JOIN users u ON u.user_id = p.user_id
       WHERE p.guild_id = ?
         AND u.opted_out = 0
-        AND u.msg_count >= ?
+        AND (u.msg_count >= ? OR u.manual_participant = 1)
     `).all(
       config.guildId,
       config.settings.santaEligibilityMessages
@@ -333,10 +333,10 @@ async function drawSantaGroup(client) {
       `🎅 Santa draw complete: ${result.kept.length} new Santa(s). Next draw <t:${Math.floor(expiresAt / 1000)}:R>.`
     );
 
-    if (isEventRunning(getLiveState.get())) {
-      await rotateOriginalGrinch(client, expiresAt);
+        if (isEventRunning(getLiveState.get())) {
+      await rotateOriginalGrinch(client, result.kept.length > 0 ? expiresAt : Date.now() + 5 * 60 * 1000);
     }
-
+    
     return result.kept.length;
 
   } catch (error) {
