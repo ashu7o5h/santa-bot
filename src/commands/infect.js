@@ -105,9 +105,7 @@ module.exports = {
       });
     }
 
-    logEvent(
-      `🦠 ${interaction.user} infected ${target}. Their Grinch term ends <t:${Math.floor(reservation.expiresAt / 1000)}:R>.`
-    );
+    logEvent(`🦠 ${interaction.user} infected ${target}. They stay a Grinch until healed or the event ends.`);
 
     const nextInfectionAt = Math.floor((reservation.now + cooldownMs) / 1000);
 

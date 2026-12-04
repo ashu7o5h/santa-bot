@@ -9,6 +9,7 @@ const ORIGINAL_GRACE_MS = 2 * MINUTE_MS;
 const durationMs = (Number(config.settings.grinchDurationHours) || 24) * HOUR_MS;
 const cooldownMs = (Number(config.settings.grinchCooldownMinutes) || 20) * MINUTE_MS;
 const immunityMs = (Number(config.settings.grinchImmunityHours) || 1) * HOUR_MS;
+const FOREVER_MS = 4102444800000;
 const maxPercent = Number(config.settings.maxGrinchPercent) || 30;
 
 let maintaining = false;
@@ -207,9 +208,9 @@ const reserveInfectionTx = db.transaction((infectorId, targetId, now, targetProb
 
   if (active + 1 > cap) return { error: 'cap', cap };
 
-  const expiresAt = now + durationMs;
+  const expiresAt = FOREVER_MS;
 
-  upsertGrinch.run(targetId, 0, expiresAt, null, expiresAt + immunityMs);
+  upsertGrinch.run(targetId, 0, expiresAt, null, null);
   setLastSpread.run(now, infectorId);
 
   return {
