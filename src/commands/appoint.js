@@ -150,8 +150,8 @@ const appointTx = db.transaction((type, userId, now) => {
   }
 
   const expiresAt = now + grinchDurationMs;
-
-  upsertGrinch.run(userId, expiresAt, expiresAt + grinchImmunityMs);
+  
+  upsertGrinch.run(userId, expiresAt, null);
 
   return {
     ok: true,
