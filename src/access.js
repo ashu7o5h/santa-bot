@@ -15,6 +15,7 @@ const RULES = {
   event: 'special',
   addparticipant: 'special',
   heal: 'santa',
+  condition: 'special',
 };
 
 
