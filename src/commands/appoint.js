@@ -239,12 +239,6 @@ module.exports = {
       });
     }
 
-    if (target.id === interaction.user.id) {
-      return interaction.reply({
-        content: 'You cannot appoint yourself.',
-        flags: MessageFlags.Ephemeral
-      });
-    }
 
     const newRoleId = type === 'santa' ? config.roles.santa : config.roles.grinch;
     const newRoleName = type === 'santa' ? 'Santa' : 'Grinch';
