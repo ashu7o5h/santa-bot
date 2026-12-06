@@ -32,7 +32,7 @@ module.exports = {
     giftCooldownMinutes: 5,
     maxGiftsPerRecipient: 2,
     grinchDurationHours: 24,
-    grinchCooldownMinutes: 20,
+    grinchCooldownMinutes: 12,
     grinchImmunityHours: 1,
     maxGrinchPercent: 80,
     healCooldownMinutes: 30,
