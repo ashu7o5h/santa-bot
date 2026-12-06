@@ -181,11 +181,6 @@ const reserveInfectionTx = db.transaction((infectorId, targetId, now, targetProb
 
   if (!infector || infector.expires_at <= now) return { error: 'not_grinch' };
 
-  const infectorOptOut = getOptedOut.get(infectorId);
-
-  if (infectorOptOut && infectorOptOut.opted_out === 1) {
-    return { error: 'infector_opted_out' };
-  }
 
   if (infector.last_spread_at && now < infector.last_spread_at + cooldownMs) {
     return { error: 'cooldown', readyAt: infector.last_spread_at + cooldownMs };
