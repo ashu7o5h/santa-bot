@@ -96,6 +96,14 @@ async function removeNewSantaRole(member, reason) {
   }
 }
 
+const endGrinchNow = db.prepare(`
+  UPDATE grinches
+  SET expires_at = ?,
+      is_original = 0
+  WHERE user_id = ?
+    AND expires_at > ?
+`);
+
 const saveSelection = db.transaction((candidates, expiresAt, preexisting) => {
   const live = getLiveState.get();
 
@@ -107,14 +115,11 @@ const saveSelection = db.transaction((candidates, expiresAt, preexisting) => {
   const kept = [];
   const skipped = [];
 
-  for (const member of candidates) {
-    const busy =
-      isActiveSantaNow.get(member.id, current) ||
-      isActiveGrinchNow.get(member.id, current);
-
-    if (busy) {
+    for (const member of candidates) {
+    if (isActiveSantaNow.get(member.id, current)) {
       skipped.push(member);
     } else {
+      endGrinchNow.run(current, member.id, current);
       kept.push(member);
     }
   }
@@ -255,7 +260,6 @@ async function drawSantaGroup(client) {
       const userId = participant.user_id;
 
       if (activeSantaIds.has(userId)) continue;
-      if (activeGrinches.has(userId)) continue;
 
       if (previousSet.has(userId) && Math.random() >= 0.5) {
         continue;
