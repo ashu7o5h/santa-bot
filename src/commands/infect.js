@@ -4,7 +4,8 @@ const config = require('../config');
 const { reserveInfection, finishInfection } = require('../grinch');
 const { logEvent } = require('../logger');
 
-const cooldownMs = (Number(config.settings.grinchCooldownMinutes) || 20) * 60 * 1000;
+const cooldownMs = (Number(config.settings.grinchCooldownMinutes) || 30) * 60 * 1000;
+const seniorIds = new Set(config.giftAllowedUserIds || []);
 
 const errorMessages = {
   no_role: () => 'The Grinch role has not been set up yet.',
@@ -12,14 +13,11 @@ const errorMessages = {
   ended: () => 'The event has ended.',
   paused: () => 'The event is paused right now. You can infect again once it resumes.',
   not_grinch: () => 'Only active Grinches can infect others.',
-  infector_opted_out: () => 'You have opted out of the event, so you cannot infect others.',
   cooldown: result => `Your next infection is ready <t:${Math.ceil(result.readyAt / 1000)}:R>.`,
   missing: () => 'That person is not a member of this server.',
   bot: () => 'You cannot infect bots.',
   self: () => 'You cannot infect yourself.',
   staff: () => 'You cannot infect staff members.',
-  target_opted_out: () => 'That member has opted out of the event.',
-  not_participant: () => 'That member is not a registered event participant.',
   already_grinch: () => 'That member is already a Grinch.',
   immune: () => 'That member is immune right now.',
   target_santa: () => 'You cannot infect an active Santa.',
@@ -59,6 +57,7 @@ module.exports = {
       });
     }
 
+    const senior = seniorIds.has(interaction.user.id);
     const target = interaction.options.getUser('member', true);
     const member = interaction.options.getMember('member');
 
@@ -68,13 +67,13 @@ module.exports = {
       targetProblem = 'missing';
     } else if (target.bot) {
       targetProblem = 'bot';
-    } else if (target.id === interaction.user.id) {
+    } else if (target.id === interaction.user.id && !senior) {
       targetProblem = 'self';
     } else if (hasRole(member, config.roles.staff)) {
       targetProblem = 'staff';
     }
 
-    const reservation = reserveInfection(interaction.user.id, target.id, targetProblem);
+    const reservation = reserveInfection(interaction.user.id, target.id, targetProblem, senior);
 
     if (!reservation.ok) {
       const describe = errorMessages[reservation.error];

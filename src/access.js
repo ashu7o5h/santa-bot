@@ -7,17 +7,15 @@ const RULES = {
   status: 'everyone',
   gifts: 'everyone',
   lb: 'everyone',
-  optout: 'everyone',
   gift: 'santa',
   infect: 'grinch',
+  heal: 'santa',
   appoint: 'special',
   removerole: 'special',
   event: 'special',
   addparticipant: 'special',
-  heal: 'santa',
-  condition: 'special',
+  condition: 'special'
 };
-
 
 const hasActiveSanta = db.prepare(`
   SELECT 1
@@ -39,25 +37,23 @@ function isAdmin(interaction) {
   return Boolean(interaction.memberPermissions?.has('Administrator'));
 }
 
-function isSpecial(interaction) {
+function isSenior(interaction) {
   return specialIds.has(interaction.user.id);
 }
 
 function checkAccess(interaction) {
+  if (isSenior(interaction)) return null;
+
   const rule = RULES[interaction.commandName] || 'admin';
   const now = Date.now();
 
   if (rule === 'everyone') return null;
 
   if (rule === 'special') {
-    return isSpecial(interaction)
-      ? null
-      : 'Only special users can use this command.';
+    return 'Only seniors can use this command.';
   }
 
   if (rule === 'santa') {
-    if (isSpecial(interaction)) return null;
-
     return hasActiveSanta.get(interaction.user.id, now)
       ? null
       : 'Only active Santas can use this command.';

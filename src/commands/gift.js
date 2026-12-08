@@ -153,6 +153,7 @@ module.exports = {
 
     const target = interaction.options.getUser('member', true);
     const member = interaction.options.getMember('member');
+    const exempt = exemptIds.has(interaction.user.id);
 
     let recipientProblem = null;
 
@@ -160,12 +161,11 @@ module.exports = {
       recipientProblem = 'missing';
     } else if (target.bot) {
       recipientProblem = 'bot';
-    } else if (target.id === interaction.user.id) {
+    } else if (target.id === interaction.user.id && !exempt) {
       recipientProblem = 'self';
     }
 
     const now = Date.now();
-    const exempt = exemptIds.has(interaction.user.id);
 
     const result = processGift.immediate(
       interaction.user.id,
@@ -186,7 +186,7 @@ module.exports = {
     }
 
     if (result.exempt) {
-      logEvent(`🎁 ${interaction.user} gifted ${target} (exempt gifter, no limits applied).`);
+      logEvent(`🎁 ${interaction.user} gifted ${target} (senior, no limits applied).`);
     } else {
       logEvent(`🎁 ${interaction.user} gifted ${target} • Santa term #${result.santaId} • gifts left: ${result.giftsLeft}.`);
     }
@@ -196,7 +196,7 @@ module.exports = {
       : `\nGifts left: **${result.giftsLeft}** • Next gift available <t:${Math.floor((now + cooldownMs) / 1000)}:R>`;
 
     return interaction.reply({
-      content: `🎁 ${interaction.user} gave a gift to ${target}! 🎄${details}`,
+      content: `🎁 ${interaction.user} gave a gift to ${target}!${details}`,
       allowedMentions: { users: [target.id] }
     });
   },

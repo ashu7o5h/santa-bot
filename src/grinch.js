@@ -170,19 +170,19 @@ async function getGuild(client) {
     || client.guilds.fetch(config.guildId);
 }
 
-const reserveInfectionTx = db.transaction((infectorId, targetId, now, targetProblem) => {
+const reserveInfectionTx = db.transaction((infectorId, targetId, now, targetProblem, senior) => {
   const state = getState.get();
 
   if (!state || !state.started_at) return { error: 'not_started' };
   if (state.ends_at) return { error: 'ended' };
   if (state.paused) return { error: 'paused' };
 
-  const infector = getGrinch.get(infectorId);
+  const infector = getGrinch.get(infectorId) || { user_id: infectorId, last_spread_at: null, expires_at: 0 };
 
-  if (!infector || infector.expires_at <= now) return { error: 'not_grinch' };
+  if (!senior && infector.expires_at <= now) return { error: 'not_grinch' };
 
 
-  if (infector.last_spread_at && now < infector.last_spread_at + cooldownMs) {
+  if (!senior && infector.last_spread_at && now < infector.last_spread_at + cooldownMs) {
     return { error: 'cooldown', readyAt: infector.last_spread_at + cooldownMs };
   }
 
@@ -265,17 +265,36 @@ function retireOriginals(cutoff, now) {
   }
 }
 
-function reserveInfection(infectorId, targetId, targetProblem) {
+function reserveInfection(infectorId, targetId, targetProblem, senior = false) {
   if (!config.roles.grinch) return { error: 'no_role' };
 
-  return reserveInfectionTx.immediate(infectorId, targetId, Date.now(), targetProblem);
+  return reserveInfectionTx.immediate(infectorId, targetId, Date.now(), targetProblem, senior);
 }
+
+const registerInfectedTx = db.transaction((targetId, now) => {
+  const row = db.prepare('SELECT opted_out FROM users WHERE user_id = ?').get(targetId);
+
+  if (row && row.opted_out === 1) return;
+
+  db.prepare(`
+    INSERT INTO users (user_id, manual_participant)
+    VALUES (?, 1)
+    ON CONFLICT(user_id) DO UPDATE SET manual_participant = 1
+  `).run(targetId);
+
+  db.prepare(`
+    INSERT INTO participants (guild_id, user_id, registered_at)
+    VALUES (?, ?, ?)
+    ON CONFLICT(guild_id, user_id) DO NOTHING
+  `).run(config.guildId, targetId, now);
+});
 
 async function finishInfection(guild, reservation, infectorId, targetId) {
   try {
     const member = await guild.members.fetch(targetId);
 
     await member.roles.add(config.roles.grinch, 'Infected by a Grinch');
+        registerInfectedTx(targetId, Date.now());
 
     return { ok: true };
   } catch (error) {

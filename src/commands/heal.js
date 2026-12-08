@@ -6,7 +6,7 @@ const { logEvent } = require('../logger');
 
 const MINUTE_MS = 60 * 1000;
 const healCooldownMs = (Number(config.settings.healCooldownMinutes) || 30) * MINUTE_MS;
-const healImmunityMs = (Number(config.settings.healImmunityMinutes) || 10) * MINUTE_MS;
+const seniorIds = new Set(config.giftAllowedUserIds || []);
 
 const getState = db.prepare(`
   SELECT paused, started_at, ends_at
@@ -37,7 +37,7 @@ const getGrinchRow = db.prepare(`
 const endTerm = db.prepare(`
   UPDATE grinches
   SET expires_at = ?,
-      immune_until = ?,
+      immune_until = NULL,
       is_original = 0
   WHERE user_id = ?
 `);
@@ -45,11 +45,6 @@ const endTerm = db.prepare(`
 const restoreGrinch = db.prepare(`
   INSERT OR REPLACE INTO grinches (user_id, is_original, expires_at, last_spread_at, immune_until)
   VALUES (?, ?, ?, ?, ?)
-`);
-
-const deleteGrinch = db.prepare(`
-  DELETE FROM grinches
-  WHERE user_id = ?
 `);
 
 const setLastHeal = db.prepare(`
@@ -78,18 +73,18 @@ const errorMessages = {
   expired: () => 'That Grinch\'s term has already ended.'
 };
 
-const healTx = db.transaction((healerId, targetId, now) => {
+const healTx = db.transaction((healerId, targetId, now, senior) => {
   const state = getState.get();
 
   if (!state || !state.started_at) return { error: 'not_started' };
   if (state.ends_at) return { error: 'ended' };
   if (state.paused) return { error: 'paused' };
 
-  if (!getSantaRows.get(healerId, now)) return { error: 'not_santa' };
+  if (!senior && !getSantaRows.get(healerId, now)) return { error: 'not_santa' };
 
   const lastHeal = getLastHeal.get(healerId);
 
-  if (lastHeal && lastHeal.last_healed_at && now < lastHeal.last_healed_at + healCooldownMs) {
+  if (!senior && lastHeal && lastHeal.last_healed_at && now < lastHeal.last_healed_at + healCooldownMs) {
     return { error: 'cooldown', readyAt: lastHeal.last_healed_at + healCooldownMs };
   }
 
@@ -102,7 +97,7 @@ const healTx = db.transaction((healerId, targetId, now) => {
   const previous = grinch;
   const previousHeal = lastHeal ? lastHeal.last_healed_at : null;
 
-  endTerm.run(now, now + healImmunityMs, targetId);
+  endTerm.run(now, targetId);
   setLastHeal.run(healerId, now);
 
   return {
@@ -139,6 +134,7 @@ module.exports = {
       });
     }
 
+    const senior = seniorIds.has(interaction.user.id);
     const target = interaction.options.getUser('member', true);
     const member = interaction.options.getMember('member');
 
@@ -149,14 +145,14 @@ module.exports = {
       });
     }
 
-    if (target.id === interaction.user.id) {
+    if (target.id === interaction.user.id && !senior) {
       return interaction.reply({
         content: errorMessages.self(),
         flags: MessageFlags.Ephemeral
       });
     }
 
-    const result = healTx.immediate(interaction.user.id, target.id, Date.now());
+    const result = healTx.immediate(interaction.user.id, target.id, Date.now(), senior);
 
     if (!result.ok) {
       const describe = errorMessages[result.error];
@@ -185,13 +181,10 @@ module.exports = {
       }
     }
 
-    logEvent(
-      `💚 ${interaction.user} healed ${target}. Their Grinch term ended, and they have ` +
-      `${Math.round(healImmunityMs / 60000)} minutes of immunity.`
-    );
+    logEvent(`💚 ${interaction.user} healed ${target}. Their Grinch term ended.`);
 
     return interaction.editReply({
-      content: `💚 ${interaction.user} healed ${target}! They are immune to infection for ${Math.round(healImmunityMs / 60000)} minutes.\nYour next heal is ready <t:${Math.floor((Date.now() + healCooldownMs) / 1000)}:R>.`,
+      content: `💚 ${interaction.user} healed ${target}! Their Grinch term has ended.`,
       allowedMentions: { users: [target.id] }
     });
   },
