@@ -85,6 +85,14 @@ async function resolveOptions(message, optionDefs, tokens) {
         || await message.guild.members.fetch(id).catch(() => null);
 
       resolved.set(option.name, { user, member });
+          
+    } else if (option.type === ApplicationCommandOptionType.Integer) {
+      const number = Number(token);
+
+      if (!Number.isInteger(number)) throw new Error(`${option.name} must be a whole number.`);
+
+      values.set(option.name, number);
+
     } else if (option.type === ApplicationCommandOptionType.String) {
       if (option.choices && option.choices.length) {
         const value = findChoice(option, token);
@@ -132,6 +140,17 @@ function createContext(message, send, name, values, resolved, subcommand) {
 
         return entry ? entry.member : null;
       },
+
+            getInteger: (optionName, required = false) => {
+        if (!values.has(optionName)) {
+          if (required) throw new Error(`Missing ${optionName}.`);
+
+          return null;
+        }
+
+        return values.get(optionName);
+      },
+
       getString: (optionName, required = false) => {
         if (!values.has(optionName)) {
           if (required) throw new Error(`Missing ${optionName}.`);
