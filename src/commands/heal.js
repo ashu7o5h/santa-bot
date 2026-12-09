@@ -1,3 +1,4 @@
+
 const { SlashCommandBuilder, MessageFlags } = require('discord.js');
 
 const db = require('../database');
@@ -6,6 +7,7 @@ const { logEvent } = require('../logger');
 
 const MINUTE_MS = 60 * 1000;
 const healCooldownMs = (Number(config.settings.healCooldownMinutes) || 30) * MINUTE_MS;
+const healImmunityMs = (Number(config.settings.healImmunityMinutes) || 20) * MINUTE_MS;
 const seniorIds = new Set(config.giftAllowedUserIds || []);
 
 const getState = db.prepare(`
@@ -37,7 +39,7 @@ const getGrinchRow = db.prepare(`
 const endTerm = db.prepare(`
   UPDATE grinches
   SET expires_at = ?,
-      immune_until = NULL,
+      immune_until = ?,
       is_original = 0
   WHERE user_id = ?
 `);
@@ -70,7 +72,7 @@ const errorMessages = {
   bot: () => 'You cannot heal bots.',
   not_grinch: () => 'That member is not an infected Grinch.',
   original: () => 'The original Grinch cannot be healed.',
-  expired: () => 'That Grinch\'s term has already ended.'
+  expired: () => 'That Grinchs term has already ended.',
 };
 
 const healTx = db.transaction((healerId, targetId, now, senior) => {
@@ -97,7 +99,7 @@ const healTx = db.transaction((healerId, targetId, now, senior) => {
   const previous = grinch;
   const previousHeal = lastHeal ? lastHeal.last_healed_at : null;
 
-  endTerm.run(now, targetId);
+  endTerm.run(now, now + healImmunityMs, targetId);
   setLastHeal.run(healerId, now);
 
   return {
@@ -152,7 +154,8 @@ module.exports = {
       });
     }
 
-    const result = healTx.immediate(interaction.user.id, target.id, Date.now(), senior);
+    const now = Date.now();
+    const result = healTx.immediate(interaction.user.id, target.id, now, senior);
 
     if (!result.ok) {
       const describe = errorMessages[result.error];
@@ -181,10 +184,10 @@ module.exports = {
       }
     }
 
-    logEvent(`💚 ${interaction.user} healed ${target}. Their Grinch term ended.`);
+    logEvent(`💚 ${interaction.user} healed ${target}. Their Grinch term ended and they have 20 minutes of immunity.`);
 
     return interaction.editReply({
-      content: `💚 ${interaction.user} healed ${target}! Their Grinch term has ended.`,
+      content: `💚 ${interaction.user} healed ${target}! Their Grinch term has ended. They now have 20 minutes of immunity from reinfection.`,
       allowedMentions: { users: [target.id] }
     });
   },

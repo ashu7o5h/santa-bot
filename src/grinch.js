@@ -33,6 +33,14 @@ const getGrinch = db.prepare(`
   WHERE user_id = ?
 `);
 
+const getLatestInfection = db.prepare(`
+  SELECT MAX(created_at) AS infected_at
+  FROM infection_log
+  WHERE target_id = ?
+`);
+
+const NEW_GRINCH_GRACE_MS = 10 * MINUTE_MS;
+
 const getOptedOut = db.prepare(`
   SELECT opted_out
   FROM users
@@ -181,6 +189,16 @@ const reserveInfectionTx = db.transaction((infectorId, targetId, now, targetProb
 
   if (!senior && infector.expires_at <= now) return { error: 'not_grinch' };
 
+  if (!senior) {
+    const latestInfection = getLatestInfection.get(infectorId)?.infected_at;
+
+    if (latestInfection && now < latestInfection + NEW_GRINCH_GRACE_MS) {
+      return {
+        error: 'new_grinch_grace',
+        readyAt: latestInfection + NEW_GRINCH_GRACE_MS
+      };
+    }
+  }
 
   if (!senior && infector.last_spread_at && now < infector.last_spread_at + cooldownMs) {
     return { error: 'cooldown', readyAt: infector.last_spread_at + cooldownMs };

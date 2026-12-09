@@ -14,6 +14,7 @@ const errorMessages = {
   paused: () => 'The event is paused right now. You can infect again once it resumes.',
   not_grinch: () => 'Only active Grinches can infect others.',
   cooldown: result => `Your next infection is ready <t:${Math.ceil(result.readyAt / 1000)}:R>.`,
+  new_grinch_grace: result => `You were recently infected! You can start infecting others <t:${Math.ceil(result.readyAt / 1000)}:R>.`,
   missing: () => 'That person is not a member of this server.',
   bot: () => 'You cannot infect bots.',
   self: () => 'You cannot infect yourself.',
@@ -104,12 +105,12 @@ module.exports = {
       });
     }
 
-    logEvent(`🦠 ${interaction.user} infected ${target}. They stay a Grinch until healed or the event ends.`);
+    logEvent(`🦠 ${interaction.user} infected ${target}. They cannot infect others for 10 minutes.`);
 
     const nextInfectionAt = Math.floor((reservation.now + cooldownMs) / 1000);
 
     return interaction.editReply({
-      content: `🦠 ${interaction.user} infected ${target} with the Grinch!\nYour next infection is ready <t:${nextInfectionAt}:R>.`,
+      content: `🦠 ${interaction.user} infected ${target} with the Grinch!\nThe newly infected member cannot infect others for 10 minutes.\nYour next infection is ready <t:${nextInfectionAt}:R>.`,
       allowedMentions: { users: [target.id] }
     });
   },
