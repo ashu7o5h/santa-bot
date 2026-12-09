@@ -66,6 +66,13 @@ client.on(Events.MessageCreate, (message) => {
 
   if (!state) return;
   if (message.createdTimestamp < state.baseline_started_at) return;
+   
+  db.prepare(`
+    INSERT INTO daily_activity (user_id, day, msg_count)
+    VALUES (?, ?, 1)
+    ON CONFLICT(user_id, day) DO UPDATE SET
+      msg_count = msg_count + 1
+  `).run(message.author.id, new Date(message.createdTimestamp).toISOString().slice(0, 10));
 
   if (state.is_complete) {
     db.prepare(`

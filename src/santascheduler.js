@@ -4,6 +4,9 @@ const { rotateOriginalGrinch } = require('./grinch');
 const { logEvent } = require('./logger');
 
 let drawInProgress = false;
+function activityCutoffDay() {
+  return new Date(Date.now() - (config.settings.santaActiveWindowDays - 1) * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
 
 const getLiveState = db.prepare(`
   SELECT paused, started_at, ends_at
@@ -230,15 +233,17 @@ async function drawSantaGroup(client) {
     }
 
         const participants = db.prepare(`
-      SELECT p.user_id
-      FROM participants p
-      JOIN users u ON u.user_id = p.user_id
-      WHERE p.guild_id = ?
-        AND u.opted_out = 0
-        AND (u.msg_count >= ? OR u.manual_participant = 1)
+      SELECT d.user_id
+      FROM daily_activity d
+      LEFT JOIN users u ON u.user_id = d.user_id
+      WHERE d.day >= ?
+        AND COALESCE(u.opted_out, 0) = 0
+      GROUP BY d.user_id
+      ORDER BY SUM(d.msg_count) DESC
+      LIMIT ?
     `).all(
-      config.guildId,
-      config.settings.santaEligibilityMessages
+      activityCutoffDay(),
+      config.settings.santaActivePoolSize
     );
 
     const activeGrinches = new Set(
