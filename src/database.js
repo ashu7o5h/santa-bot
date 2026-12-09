@@ -167,4 +167,16 @@ db.exec(`
     ON daily_activity(day);
 `);
 
+db.exec(`
+  CREATE TABLE IF NOT EXISTS infection_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    infector_id TEXT NOT NULL,
+    target_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_infection_log_infector
+    ON infection_log(infector_id);
+`);
+
 module.exports = db;

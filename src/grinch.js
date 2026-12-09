@@ -289,11 +289,17 @@ const registerInfectedTx = db.transaction((targetId, now) => {
   `).run(config.guildId, targetId, now);
 });
 
+const logInfection = db.prepare(`
+  INSERT INTO infection_log (infector_id, target_id, created_at)
+  VALUES (?, ?, ?)
+`);
+
 async function finishInfection(guild, reservation, infectorId, targetId) {
   try {
     const member = await guild.members.fetch(targetId);
 
     await member.roles.add(config.roles.grinch, 'Infected by a Grinch');
+        logInfection.run(infectorId, targetId, Date.now());   
         registerInfectedTx(targetId, Date.now());
 
     return { ok: true };
