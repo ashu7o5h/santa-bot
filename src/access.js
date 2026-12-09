@@ -14,7 +14,7 @@ const RULES = {
   removerole: 'special',
   event: 'special',
   addparticipant: 'special',
-  condition: 'special',
+  condition: 'everyone',
     glb: 'everyone',
 };
 
