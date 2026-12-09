@@ -45,9 +45,9 @@ const isActiveGrinch = db.prepare(`
 
 const deductGift = db.prepare(`
   UPDATE santas
-  SET gifts_left = gifts_left - 1
+  SET gifts_left = gifts_left - ?
   WHERE id = ?
-    AND gifts_left > 0
+    AND gifts_left >= ?
     AND expires_at > ?
 `);
 
@@ -58,9 +58,9 @@ const insertGift = db.prepare(`
 
 const addReceived = db.prepare(`
   INSERT INTO users (user_id, gifts_received)
-  VALUES (?, 1)
+  VALUES (?, ?)
   ON CONFLICT(user_id) DO UPDATE SET
-    gifts_received = gifts_received + 1
+    gifts_received = gifts_received + excluded.gifts_received
 `);
 
 const errorMessages = {
@@ -70,15 +70,17 @@ const errorMessages = {
   not_santa: () => 'Only active Santas can give gifts.',
   expired: () => 'Your Santa term has expired, so you can no longer give gifts.',
   no_gifts: () => 'You have no gifts left for this Santa term.',
+  not_enough: result => `You only have ${result.left} gift(s) left in one Santa term, so you can't give ${result.amount} at once.`,
   cooldown: result => `You need to wait before giving another gift. You can gift again <t:${Math.ceil(result.readyAt / 1000)}:R>.`,
-  recipient_cap: () => `You have already given ${maxPerRecipient} gifts to that member during this Santa term. Choose someone else.`,
+  recipient_cap: result => `You can only give ${result.remaining} more gift(s) to that member during this Santa term.`,
   grinch_recipient: () => 'Grinches cannot receive gifts right now. Choose someone else.',
   missing: () => 'That person is not a member of this server.',
   bot: () => 'You cannot give gifts to bots.',
-  self: () => 'You cannot give a gift to yourself.'
+  self: () => 'You cannot give a gift to yourself.',
+  bad_amount: result => `You can give between 1 and ${result.max} gifts at once.`
 };
 
-const processGift = db.transaction((giverId, receiverId, interactionId, now, recipientProblem, exempt) => {
+const processGift = db.transaction((giverId, receiverId, interactionId, now, recipientProblem, exempt, amount) => {
   const state = getState.get();
 
   if (!state || !state.started_at) return { error: 'not_started' };
@@ -90,10 +92,13 @@ const processGift = db.transaction((giverId, receiverId, interactionId, now, rec
   if (exempt) {
     if (recipientProblem) return { error: recipientProblem };
 
-    insertGift.run(giverId, receiverId, now, interactionId, null);
-    addReceived.run(receiverId);
+    for (let i = 0; i < amount; i++) {
+      insertGift.run(giverId, receiverId, now, `${interactionId}-${i}`, null);
+    }
 
-    return { ok: true, exempt: true };
+    addReceived.run(receiverId, amount);
+
+    return { ok: true, exempt: true, amount };
   }
 
   const terms = getTerms.all(giverId);
@@ -108,39 +113,61 @@ const processGift = db.transaction((giverId, receiverId, interactionId, now, rec
 
   if (termsWithGifts.length === 0) return { error: 'no_gifts' };
 
+  const withEnough = termsWithGifts.filter(term => term.gifts_left >= amount);
+
+  if (withEnough.length === 0) {
+    const left = Math.max(...termsWithGifts.map(term => term.gifts_left));
+
+    return { error: 'not_enough', left, amount };
+  }
+
   const lastGift = getLastGift.get(giverId);
 
   if (lastGift && lastGift.last_at && now < lastGift.last_at + cooldownMs) {
     return { error: 'cooldown', readyAt: lastGift.last_at + cooldownMs };
   }
 
-  const term = termsWithGifts.find(
-    candidate => countToRecipient.get(candidate.id, receiverId).total < maxPerRecipient
+  const term = withEnough.find(
+    candidate => countToRecipient.get(candidate.id, receiverId).total + amount <= maxPerRecipient
   );
 
-  if (!term) return { error: 'recipient_cap' };
+  if (!term) {
+    const sent = Math.max(...withEnough.map(candidate => countToRecipient.get(candidate.id, receiverId).total));
+
+    return { error: 'recipient_cap', remaining: Math.max(0, maxPerRecipient - sent) };
+  }
 
   if (recipientProblem) return { error: recipientProblem };
 
-  const deducted = deductGift.run(term.id, now);
+  const deducted = deductGift.run(amount, term.id, amount, now);
 
   if (deducted.changes !== 1) return { error: 'no_gifts' };
 
-  insertGift.run(giverId, receiverId, now, interactionId, term.id);
-  addReceived.run(receiverId);
+  for (let i = 0; i < amount; i++) {
+    insertGift.run(giverId, receiverId, now, `${interactionId}-${i}`, term.id);
+  }
 
-  return { ok: true, giftsLeft: term.gifts_left - 1, santaId: term.id };
+  addReceived.run(receiverId, amount);
+
+  return { ok: true, giftsLeft: term.gifts_left - amount, santaId: term.id, amount };
 });
 
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('gift')
-    .setDescription('Give a gift to another member. Santas only.')
+    .setDescription('Give one or more gifts to a member. Santas only.')
     .addUserOption(option =>
       option
         .setName('member')
         .setDescription('The member who should receive the gift.')
         .setRequired(true)
+    )
+    .addIntegerOption(option =>
+      option
+        .setName('amount')
+        .setDescription(`How many gifts to give (1 to ${maxPerRecipient}). Defaults to 1.`)
+        .setMinValue(1)
+        .setRequired(false)
     ),
 
   async execute(interaction) {
@@ -153,7 +180,15 @@ module.exports = {
 
     const target = interaction.options.getUser('member', true);
     const member = interaction.options.getMember('member');
+    const amount = interaction.options.getInteger('amount') || 1;
     const exempt = exemptIds.has(interaction.user.id);
+
+    if (amount < 1 ||!exempt && amount > maxPerRecipient) {
+      return interaction.reply({
+        content: errorMessages.bad_amount({ max: maxPerRecipient }),
+        flags: MessageFlags.Ephemeral
+      });
+    }
 
     let recipientProblem = null;
 
@@ -173,7 +208,8 @@ module.exports = {
       interaction.id,
       now,
       recipientProblem,
-      exempt
+      exempt,
+      amount
     );
 
     if (!result.ok) {
@@ -185,10 +221,12 @@ module.exports = {
       });
     }
 
+    const count = result.amount === 1 ? 'a gift' : `${result.amount} gifts`;
+
     if (result.exempt) {
-      logEvent(`🎁 ${interaction.user} gifted ${target} (senior, no limits applied).`);
+      logEvent(`🎁 ${interaction.user} gifted ${target} ${count} (senior, no limits applied).`);
     } else {
-      logEvent(`🎁 ${interaction.user} gifted ${target} • Santa term #${result.santaId} • gifts left: ${result.giftsLeft}.`);
+      logEvent(`🎁 ${interaction.user} gifted ${target} ${count} • Santa term #${result.santaId} • gifts left: ${result.giftsLeft}.`);
     }
 
     const details = result.exempt
@@ -196,7 +234,7 @@ module.exports = {
       : `\nGifts left: **${result.giftsLeft}** • Next gift available <t:${Math.floor((now + cooldownMs) / 1000)}:R>`;
 
     return interaction.reply({
-      content: `🎁 ${interaction.user} gave a gift to ${target}!${details}`,
+      content: `🎁 ${interaction.user} gave ${count} to ${target}!${details}`,
       allowedMentions: { users: [target.id] }
     });
   },
