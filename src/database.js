@@ -155,4 +155,16 @@ db.exec(`
   );
 `);
 
+db.exec(`
+  CREATE TABLE IF NOT EXISTS daily_activity (
+    user_id TEXT NOT NULL,
+    day TEXT NOT NULL,
+    msg_count INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, day)
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_daily_activity_day
+    ON daily_activity(day);
+`);
+
 module.exports = db;
