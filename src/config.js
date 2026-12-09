@@ -37,7 +37,7 @@ module.exports = {
     grinchCooldownMinutes: 15,
     grinchImmunityHours: 1,
     maxGrinchPercent: 80,
-    healCooldownMinutes: 5,
+    healCooldownMinutes: 15,
     healImmunityMinutes: 20,
     messageCountGapSeconds: 10,
     minimumMessageLength: 5,
