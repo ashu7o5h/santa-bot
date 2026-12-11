@@ -4,8 +4,12 @@ const db = require('../database');
 const config = require('../config');
 const { logEvent } = require('../logger');
 
-const cooldownMs = (Number(config.settings.giftCooldownMinutes) || 5) * 60 * 1000;
-const maxPerRecipient = Number(config.settings.maxGiftsPerRecipient) || 2;
+function cooldownMs() {
+  return (Number(config.settings.giftCooldownMinutes) || 5) * 60 * 1000;
+}
+function maxPerRecipient() {
+  return Number(config.settings.maxGiftsPerRecipient) || 2;
+}
 const exemptIds = new Set(config.giftAllowedUserIds || []);
 
 const getState = db.prepare(`
@@ -123,18 +127,18 @@ const processGift = db.transaction((giverId, receiverId, interactionId, now, rec
 
   const lastGift = getLastGift.get(giverId);
 
-  if (lastGift && lastGift.last_at && now < lastGift.last_at + cooldownMs) {
-    return { error: 'cooldown', readyAt: lastGift.last_at + cooldownMs };
+  if (lastGift && lastGift.last_at && now < lastGift.last_at + cooldownMs()) {
+    return { error: 'cooldown', readyAt: lastGift.last_at + cooldownMs() };
   }
 
   const term = withEnough.find(
-    candidate => countToRecipient.get(candidate.id, receiverId).total + amount <= maxPerRecipient
+    candidate => countToRecipient.get(candidate.id, receiverId).total + amount <= maxPerRecipient()
   );
 
   if (!term) {
     const sent = Math.max(...withEnough.map(candidate => countToRecipient.get(candidate.id, receiverId).total));
 
-    return { error: 'recipient_cap', remaining: Math.max(0, maxPerRecipient - sent) };
+    return { error: 'recipient_cap', remaining: Math.max(0, maxPerRecipient() - sent) };
   }
 
   if (recipientProblem) return { error: recipientProblem };
@@ -165,7 +169,7 @@ module.exports = {
     .addIntegerOption(option =>
       option
         .setName('amount')
-        .setDescription(`How many gifts to give (1 to ${maxPerRecipient}). Defaults to 1.`)
+        .setDescription(`How many gifts to give (1 to ${maxPerRecipient()}). Defaults to 1.`)
         .setMinValue(1)
         .setRequired(false)
     ),
@@ -183,9 +187,9 @@ module.exports = {
     const amount = interaction.options.getInteger('amount') || 1;
     const exempt = exemptIds.has(interaction.user.id);
 
-    if (amount < 1 ||!exempt && amount > maxPerRecipient) {
+    if (amount < 1 ||!exempt && amount > maxPerRecipient()) {
       return interaction.reply({
-        content: errorMessages.bad_amount({ max: maxPerRecipient }),
+        content: errorMessages.bad_amount({ max: maxPerRecipient() }),
         flags: MessageFlags.Ephemeral
       });
     }
@@ -231,7 +235,7 @@ module.exports = {
 
     const details = result.exempt
       ? ''
-      : `\nGifts left: **${result.giftsLeft}** • Next gift available <t:${Math.floor((now + cooldownMs) / 1000)}:R>`;
+      : `\nGifts left: **${result.giftsLeft}** • Next gift available <t:${Math.floor((now + cooldownMs()) / 1000)}:R>`;
 
     return interaction.reply({
       content: `🎁 ${interaction.user} gave ${count} to ${target}!${details}`,

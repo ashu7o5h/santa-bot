@@ -6,11 +6,19 @@ const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
 const ORIGINAL_GRACE_MS = 2 * MINUTE_MS;
 
-const durationMs = (Number(config.settings.grinchDurationHours) || 24) * HOUR_MS;
-const cooldownMs = (Number(config.settings.grinchCooldownMinutes) || 20) * MINUTE_MS;
-const immunityMs = (Number(config.settings.grinchImmunityHours) || 1) * HOUR_MS;
+function durationMs() {
+  return (Number(config.settings.grinchDurationHours) || 24) * HOUR_MS;
+}
+function cooldownMs() {
+  return (Number(config.settings.grinchCooldownMinutes) || 20) * MINUTE_MS;
+}
+function immunityMs() {
+  return (Number(config.settings.grinchImmunityHours) || 1) * HOUR_MS;
+}
 const FOREVER_MS = 4102444800000;
-const maxPercent = Number(config.settings.maxGrinchPercent) || 30;
+function maxPercent() {
+  return Number(config.settings.maxGrinchPercent) || 30;
+}
 
 let maintaining = false;
 let memberPoolSize = 0;
@@ -39,7 +47,12 @@ const getLatestInfection = db.prepare(`
   WHERE target_id = ?
 `);
 
-const NEW_GRINCH_GRACE_MS = 10 * MINUTE_MS;
+// Read live from config.settings so /config changes apply without a restart.
+function newGrinchGraceMs() {
+  const minutes = Number(config.settings.newGrinchGraceMinutes);
+
+  return (Number.isFinite(minutes) && minutes >= 0 ? minutes : 10) * MINUTE_MS;
+}
 
 const getOptedOut = db.prepare(`
   SELECT opted_out
@@ -157,7 +170,7 @@ function shuffle(array) {
 }
 
 function getCap() {
-  return Math.max(1, Math.floor((memberPoolSize * maxPercent) / 100));
+  return Math.max(1, Math.floor((memberPoolSize * maxPercent()) / 100));
 }
 
 function refreshPoolSize(guild) {
@@ -191,17 +204,18 @@ const reserveInfectionTx = db.transaction((infectorId, targetId, now, targetProb
 
   if (!senior) {
     const latestInfection = getLatestInfection.get(infectorId)?.infected_at;
+    const graceMs = newGrinchGraceMs();
 
-    if (latestInfection && now < latestInfection + NEW_GRINCH_GRACE_MS) {
+    if (latestInfection && now < latestInfection + graceMs) {
       return {
         error: 'new_grinch_grace',
-        readyAt: latestInfection + NEW_GRINCH_GRACE_MS
+        readyAt: latestInfection + graceMs
       };
     }
   }
 
-  if (!senior && infector.last_spread_at && now < infector.last_spread_at + cooldownMs) {
-    return { error: 'cooldown', readyAt: infector.last_spread_at + cooldownMs };
+  if (!senior && infector.last_spread_at && now < infector.last_spread_at + cooldownMs()) {
+    return { error: 'cooldown', readyAt: infector.last_spread_at + cooldownMs() };
   }
 
   if (targetProblem) return { error: targetProblem };
@@ -263,7 +277,7 @@ const reserveOriginalTx = db.transaction((userId, expiresAt, now) => {
 
   if (active + 1 > getCap()) return { error: 'cap' };
 
-  upsertGrinch.run(userId, 1, expiresAt, null, expiresAt + immunityMs);
+  upsertGrinch.run(userId, 1, expiresAt, null, expiresAt + immunityMs());
 
   return { ok: true };
 });

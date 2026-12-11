@@ -12,6 +12,55 @@ function parseIdList(value) {
     .filter(Boolean);
 }
 
+const db = require('./database');
+
+// Defaults below are the starting values. Changes made with /config are stored in
+// the database (table config_overrides) and override these on every start.
+const settings = {
+  santaEligibilityMessages: 500,
+  santaMaxActive: 10,
+  santaActivePoolSize: 30,
+  santaActiveWindowDays: 7,
+  santaDurationHours: 24,
+  santaGifts: 20,
+  giftCooldownMinutes: 5,
+  maxGiftsPerRecipient: 5,
+  grinchDurationHours: 24,
+  grinchCooldownMinutes: 15,
+  newGrinchGraceMinutes: 10,
+  grinchImmunityHours: 1,
+  maxGrinchPercent: 80,
+  healCooldownMinutes: 15,
+  healImmunityMinutes: 20,
+  messageCountGapSeconds: 10,
+  minimumMessageLength: 5,
+};
+
+const defaultSettings = { ...settings };
+
+function applyOverrides() {
+  try {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS config_overrides (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      )
+    `);
+
+    const rows = db.prepare('SELECT key, value FROM config_overrides').all();
+
+    for (const row of rows) {
+      if (!Object.prototype.hasOwnProperty.call(settings, row.key)) continue;
+
+      settings[row.key] = JSON.parse(row.value);
+    }
+  } catch (error) {
+    console.error('Could not load saved setting changes from the database:', error);
+  }
+}
+
+applyOverrides();
+
 module.exports = {
   token: process.env.DISCORD_TOKEN,
   clientId: process.env.CLIENT_ID,
@@ -24,22 +73,6 @@ module.exports = {
   },
   eventLogChannelId: process.env.EVENT_LOG_CHANNEL_ID || null,
   giftAllowedUserIds: parseIdList(process.env.SENIOR_USER_IDS),
-  settings: {
-    santaEligibilityMessages: 500,
-    santaMaxActive: 10,
-    santaActivePoolSize: 30,
-    santaActiveWindowDays: 7,
-    santaDurationHours: 24,
-    santaGifts: 20,
-    giftCooldownMinutes: 5,
-    maxGiftsPerRecipient: 5,
-    grinchDurationHours: 24,
-    grinchCooldownMinutes: 15,
-    grinchImmunityHours: 1,
-    maxGrinchPercent: 80,
-    healCooldownMinutes: 15,
-    healImmunityMinutes: 20,
-    messageCountGapSeconds: 10,
-    minimumMessageLength: 5,
-  },
+  settings,
+  defaultSettings,
 };

@@ -4,8 +4,17 @@ const config = require('../config');
 const { reserveInfection, finishInfection } = require('../grinch');
 const { logEvent } = require('../logger');
 
-const cooldownMs = (Number(config.settings.grinchCooldownMinutes) || 30) * 60 * 1000;
+function cooldownMs() {
+  return (Number(config.settings.grinchCooldownMinutes) || 30) * 60 * 1000;
+}
 const seniorIds = new Set(config.giftAllowedUserIds || []);
+
+// Read at use time so /config changes apply without a restart.
+function graceMinutes() {
+  const minutes = Number(config.settings.newGrinchGraceMinutes);
+
+  return Number.isFinite(minutes) && minutes >= 0 ? minutes : 10;
+}
 
 const errorMessages = {
   no_role: () => 'The Grinch role has not been set up yet.',
@@ -105,12 +114,12 @@ module.exports = {
       });
     }
 
-    logEvent(`🦠 ${interaction.user} infected ${target}. They cannot infect others for 10 minutes.`);
+    logEvent(`🦠 ${interaction.user} infected ${target}. They cannot infect others for ${graceMinutes()} minutes.`);
 
-    const nextInfectionAt = Math.floor((reservation.now + cooldownMs) / 1000);
+    const nextInfectionAt = Math.floor((reservation.now + cooldownMs()) / 1000);
 
     return interaction.editReply({
-      content: `🦠 ${interaction.user} infected ${target} with the Grinch!\nThe newly infected member cannot infect others for 10 minutes.\nYour next infection is ready <t:${nextInfectionAt}:R>.`,
+      content: `🦠 ${interaction.user} infected ${target} with the Grinch!\nThe newly infected member cannot infect others for ${graceMinutes()} minutes.\nYour next infection is ready <t:${nextInfectionAt}:R>.`,
       allowedMentions: { users: [target.id] }
     });
   },

@@ -1,7 +1,7 @@
-
 const { SlashCommandBuilder, MessageFlags } = require('discord.js');
 
 const db = require('../database');
+const { dismissRow, pagerRow } = require('../ui');
 
 const MAX_SHOWN = 20;
 
@@ -25,11 +25,19 @@ const getActiveGrinches = db.prepare(`
   ORDER BY is_original DESC, expires_at ASC
 `);
 
+function referenceTimeFor(state) {
+  return state.paused && state.paused_at ? state.paused_at : Date.now();
+}
+
+function pageCount(state) {
+  const total = getActiveGrinches.all(referenceTimeFor(state)).length;
+
+  return Math.max(1, Math.ceil(total / MAX_SHOWN));
+}
+
 function buildPage(page, state) {
   const paused = Boolean(state.paused);
-  const referenceTime = paused && state.paused_at
-    ? state.paused_at
-    : Date.now();
+  const referenceTime = referenceTimeFor(state);
 
   const santas = getActiveSantas.all(referenceTime);
   const grinches = getActiveGrinches.all(referenceTime);
@@ -89,10 +97,28 @@ function buildPage(page, state) {
     }
   }
 
-  lines.push('');
-  lines.push(`To view another page, send \`.page ${page < totalPages ? page + 1 : 1}\`.`);
-
   return lines.join('\n');
+}
+
+// Builds the content and buttons for one page. Page numbers are clamped to the valid range.
+function renderPage(page) {
+  const state = getState.get();
+
+  if (!state || !state.started_at) {
+    return { content: 'The event has not started yet.', components: dismissRow() };
+  }
+
+  if (state.ends_at) {
+    return { content: 'The event has ended.', components: dismissRow() };
+  }
+
+  const totalPages = pageCount(state);
+  const current = Math.min(Math.max(1, page), totalPages);
+
+  return {
+    content: buildPage(current, state),
+    components: pagerRow('status', current, totalPages)
+  };
 }
 
 module.exports = {
@@ -101,40 +127,25 @@ module.exports = {
     .setDescription('See who the Santas and Grinches are right now.'),
 
   async execute(interaction) {
-    const state = getState.get();
+    const view = renderPage(1);
 
-    if (!state || !state.started_at) {
-      return interaction.reply({
-        content: 'The event has not started yet.',
-        flags: MessageFlags.Ephemeral
-      });
-    }
+    return interaction.reply({
+      content: view.content,
+      components: view.components,
+      flags: MessageFlags.Ephemeral,
+      allowedMentions: { parse: [] }
+    });
+  },
 
-    if (state.ends_at) {
-      return interaction.reply({
-        content: 'The event has ended.',
-        flags: MessageFlags.Ephemeral
-      });
-    }
+  // Called by the Previous / Next buttons. Updates the same message in place.
+  async showPage(interaction, page) {
+    const view = renderPage(page);
 
-    const content = buildPage(1, state);
-
-    try {
-      await interaction.user.send({
-        content,
-        allowedMentions: { parse: [] }
-      });
-
-      return interaction.reply({
-        content: '📩 I have sent the event status to your DMs!',
-        flags: MessageFlags.Ephemeral
-      });
-    } catch {
-      return interaction.reply({
-        content: '❌ I could not DM you. Please enable DMs from server members and use `/status` again in #bots.',
-        flags: MessageFlags.Ephemeral
-      });
-    }
+    return interaction.update({
+      content: view.content,
+      components: view.components,
+      allowedMentions: { parse: [] }
+    });
   },
 
   buildPage

@@ -134,9 +134,9 @@ module.exports = {
       if (final) {
         console.log(`[count] ${content.replace(/\*\*/g, '')}`);
         try {
-          await interaction.user.send(content);
+          await require('../ui').postTemporary(interaction.channel, interaction.user, content, 60 * 1000);
         } catch (error) {
-          console.error('Could not DM count result:', error.message);
+          console.error('Could not post count result:', error.message);
         }
       }
     };
@@ -166,12 +166,9 @@ module.exports = {
         }
 
         try {
-          await interaction.user.send({
-            content: chunk,
-            allowedMentions: { parse: [] }
-          });
+          await require('../ui').postTemporary(interaction.channel, interaction.user, chunk, 60 * 1000);
         } catch (error) {
-          console.error('Could not DM member list:', error.message);
+          console.error('Could not post member list:', error.message);
           break;
         }
       }

@@ -4,9 +4,15 @@ const db = require('../database');
 const config = require('../config');
 
 const MINUTE_MS = 60 * 1000;
-const grinchCooldownMs = (Number(config.settings.grinchCooldownMinutes) || 20) * MINUTE_MS;
-const healCooldownMs = (Number(config.settings.healCooldownMinutes) || 30) * MINUTE_MS;
-const giftCooldownMs = (Number(config.settings.giftCooldownMinutes) || 5) * MINUTE_MS;
+function grinchCooldownMs() {
+  return (Number(config.settings.grinchCooldownMinutes) || 20) * MINUTE_MS;
+}
+function healCooldownMs() {
+  return (Number(config.settings.healCooldownMinutes) || 30) * MINUTE_MS;
+}
+function giftCooldownMs() {
+  return (Number(config.settings.giftCooldownMinutes) || 5) * MINUTE_MS;
+}
 const MAX_LENGTH = 1900;
 
 const getState = db.prepare(`
@@ -139,8 +145,8 @@ module.exports = {
     }
 
     if (activeGrinch) {
-      if (grinch.last_spread_at && ref < grinch.last_spread_at + grinchCooldownMs) {
-        lines.push(`⏱️ Next infection ${ts(grinch.last_spread_at + grinchCooldownMs)}`);
+      if (grinch.last_spread_at && ref < grinch.last_spread_at + grinchCooldownMs()) {
+        lines.push(`⏱️ Next infection ${ts(grinch.last_spread_at + grinchCooldownMs())}`);
       } else {
         lines.push('✅ Can infect now');
       }
@@ -153,15 +159,15 @@ module.exports = {
     if (santas.length > 0) {
       const lastGift = getLastGift.get(userId);
 
-      if (lastGift && lastGift.last_at && ref < lastGift.last_at + giftCooldownMs) {
-        lines.push(`⏱️ Next gift ${ts(lastGift.last_at + giftCooldownMs)}`);
+      if (lastGift && lastGift.last_at && ref < lastGift.last_at + giftCooldownMs()) {
+        lines.push(`⏱️ Next gift ${ts(lastGift.last_at + giftCooldownMs())}`);
       } else {
         lines.push('✅ Can gift now');
       }
     }
 
-    if (row && row.last_healed_at && ref < row.last_healed_at + healCooldownMs) {
-      lines.push(`⏱️ Next heal ${ts(row.last_healed_at + healCooldownMs)}`);
+    if (row && row.last_healed_at && ref < row.last_healed_at + healCooldownMs()) {
+      lines.push(`⏱️ Next heal ${ts(row.last_healed_at + healCooldownMs())}`);
     } else if (santas.length > 0) {
       lines.push('✅ Can heal now');
     } else if (!row || !row.last_healed_at) {

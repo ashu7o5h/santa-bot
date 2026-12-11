@@ -1,4 +1,3 @@
-
 const { SlashCommandBuilder, MessageFlags } = require('discord.js');
 
 const db = require('../database');
@@ -6,8 +5,12 @@ const config = require('../config');
 const { logEvent } = require('../logger');
 
 const MINUTE_MS = 60 * 1000;
-const healCooldownMs = (Number(config.settings.healCooldownMinutes) || 30) * MINUTE_MS;
-const healImmunityMs = (Number(config.settings.healImmunityMinutes) || 20) * MINUTE_MS;
+function healCooldownMs() {
+  return (Number(config.settings.healCooldownMinutes) || 30) * MINUTE_MS;
+}
+function healImmunityMs() {
+  return (Number(config.settings.healImmunityMinutes) || 20) * MINUTE_MS;
+}
 const seniorIds = new Set(config.giftAllowedUserIds || []);
 
 const getState = db.prepare(`
@@ -86,8 +89,8 @@ const healTx = db.transaction((healerId, targetId, now, senior) => {
 
   const lastHeal = getLastHeal.get(healerId);
 
-  if (!senior && lastHeal && lastHeal.last_healed_at && now < lastHeal.last_healed_at + healCooldownMs) {
-    return { error: 'cooldown', readyAt: lastHeal.last_healed_at + healCooldownMs };
+  if (!senior && lastHeal && lastHeal.last_healed_at && now < lastHeal.last_healed_at + healCooldownMs()) {
+    return { error: 'cooldown', readyAt: lastHeal.last_healed_at + healCooldownMs() };
   }
 
   const grinch = getGrinchRow.get(targetId);
@@ -99,7 +102,7 @@ const healTx = db.transaction((healerId, targetId, now, senior) => {
   const previous = grinch;
   const previousHeal = lastHeal ? lastHeal.last_healed_at : null;
 
-  endTerm.run(now, now + healImmunityMs, targetId);
+  endTerm.run(now, now + healImmunityMs(), targetId);
   setLastHeal.run(healerId, now);
 
   return {

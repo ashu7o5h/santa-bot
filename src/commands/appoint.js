@@ -5,10 +5,18 @@ const db = require('../database');
 const { logEvent } = require('../logger');
 
 const HOUR_MS = 60 * 60 * 1000;
-const grinchDurationMs = (Number(config.settings.grinchDurationHours) || 24) * HOUR_MS;
-const grinchImmunityMs = (Number(config.settings.grinchImmunityHours) || 1) * HOUR_MS;
-const santaDurationMs = (Number(config.settings.santaDurationHours) || 24) * HOUR_MS;
-const santaGifts = Number(config.settings.santaGifts) || 10;
+function grinchDurationMs() {
+  return (Number(config.settings.grinchDurationHours) || 24) * HOUR_MS;
+}
+function grinchImmunityMs() {
+  return (Number(config.settings.grinchImmunityHours) || 1) * HOUR_MS;
+}
+function santaDurationMs() {
+  return (Number(config.settings.santaDurationHours) || 24) * HOUR_MS;
+}
+function santaGifts() {
+  return Number(config.settings.santaGifts) || 10;
+}
 const specialIds = new Set(config.giftAllowedUserIds || []);
 
 const getState = db.prepare(`
@@ -116,9 +124,9 @@ const appointTx = db.transaction((type, userId, now) => {
 
     const expiresAt = state.next_santa_draw_at && state.next_santa_draw_at > now
       ? state.next_santa_draw_at
-      : now + santaDurationMs;
+      : now + santaDurationMs();
 
-    const row = insertSanta.get(userId, expiresAt, santaGifts, now);
+    const row = insertSanta.get(userId, expiresAt, santaGifts(), now);
 
     return {
       ok: true,
@@ -149,7 +157,7 @@ const appointTx = db.transaction((type, userId, now) => {
     switchedFrom = 'santa';
   }
 
-  const expiresAt = now + grinchDurationMs;
+  const expiresAt = now + grinchDurationMs();
   
   upsertGrinch.run(userId, expiresAt, null);
 

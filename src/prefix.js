@@ -2,21 +2,18 @@ const { ApplicationCommandOptionType, MessageFlags } = require('discord.js');
 
 const config = require('./config');
 const { checkAccess } = require('./access');
+const { postTemporary, PRIVATE_REPLY_MS } = require('./ui');
 
 const PREFIX = process.env.COMMAND_PREFIX || '!';
 
+// Prefix commands cannot send Discord's private (ephemeral) replies, and the bot does not
+// send DMs. Private results are posted in the channel for the user only, with a Dismiss
+// button, and are removed automatically.
 function createSender(message) {
   return async (payload, isPrivate) => {
     if (!isPrivate) return message.channel.send(payload);
 
-    try {
-      return await message.author.send(payload);
-    } catch {
-      return message.channel.send({
-        content: `${message.author} I could not send you a private reply. Turn on direct messages from server members, then run the command again.`,
-        allowedMentions: { users: [message.author.id] }
-      });
-    }
+    return postTemporary(message.channel, message.author, payload, PRIVATE_REPLY_MS);
   };
 }
 
@@ -85,7 +82,7 @@ async function resolveOptions(message, optionDefs, tokens) {
         || await message.guild.members.fetch(id).catch(() => null);
 
       resolved.set(option.name, { user, member });
-          
+
     } else if (option.type === ApplicationCommandOptionType.Integer) {
       const number = Number(token);
 
@@ -141,7 +138,7 @@ function createContext(message, send, name, values, resolved, subcommand) {
         return entry ? entry.member : null;
       },
 
-            getInteger: (optionName, required = false) => {
+      getInteger: (optionName, required = false) => {
         if (!values.has(optionName)) {
           if (required) throw new Error(`Missing ${optionName}.`);
 

@@ -3,7 +3,9 @@ const { SlashCommandBuilder, MessageFlags } = require('discord.js');
 const db = require('../database');
 const config = require('../config');
 
-const cooldownMs = (Number(config.settings.giftCooldownMinutes) || 5) * 60 * 1000;
+function cooldownMs() {
+  return (Number(config.settings.giftCooldownMinutes) || 5) * 60 * 1000;
+}
 const MAX_SHOWN = 20;
 const MAX_LENGTH = 1900;
 
@@ -110,7 +112,7 @@ module.exports = {
       lines.push('⏸️ The event is paused, so gifting is on hold.');
     } else if (terms.length > 0 && totalLeft > 0) {
       const lastGift = getLastGift.get(userId);
-      const readyAt = lastGift && lastGift.last_at ? lastGift.last_at + cooldownMs : 0;
+      const readyAt = lastGift && lastGift.last_at ? lastGift.last_at + cooldownMs() : 0;
 
       if (readyAt > now) {
         lines.push(`⏱️ You can gift again <t:${Math.ceil(readyAt / 1000)}:R>.`);
