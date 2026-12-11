@@ -312,15 +312,18 @@ const logInfection = db.prepare(`
   VALUES (?, ?, ?)
 `);
 
+// Written only after the Discord role has been given. The row's created_at is
+// the timestamp that starts the target's 10-minute new-Grinch grace period.
+const recordInfectionTx = db.transaction((infectorId, targetId, now) => {
+  logInfection.run(infectorId, targetId, now);
+  registerInfectedTx(targetId, now);
+});
+
 async function finishInfection(guild, reservation, infectorId, targetId) {
   try {
     const member = await guild.members.fetch(targetId);
 
     await member.roles.add(config.roles.grinch, 'Infected by a Grinch');
-        logInfection.run(infectorId, targetId, Date.now());   
-        registerInfectedTx(targetId, Date.now());
-
-    return { ok: true };
   } catch (error) {
     console.error(`Could not assign the Grinch role to ${targetId}:`, error);
 
@@ -334,6 +337,16 @@ async function finishInfection(guild, reservation, infectorId, targetId) {
 
     return { ok: false };
   }
+
+  // The role is already on the member, so a logging failure must not roll back
+  // the infection. It is reported in the terminal instead.
+  try {
+    recordInfectionTx(infectorId, targetId, Date.now());
+  } catch (error) {
+    console.error(`Infection of ${targetId} succeeded but could not be logged:`, error);
+  }
+
+  return { ok: true };
 }
 
 async function syncGrinchRoles(guild) {
