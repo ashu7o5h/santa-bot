@@ -101,15 +101,15 @@ function buildPage(page, state) {
 }
 
 // Builds the content and buttons for one page. Page numbers are clamped to the valid range.
-function renderPage(page) {
+function renderPage(page, ownerId) {
   const state = getState.get();
 
   if (!state || !state.started_at) {
-    return { content: 'The event has not started yet.', components: dismissRow() };
+    return { content: 'The event has not started yet.', components: dismissRow(ownerId) };
   }
 
   if (state.ends_at) {
-    return { content: 'The event has ended.', components: dismissRow() };
+    return { content: 'The event has ended.', components: dismissRow(ownerId) };
   }
 
   const totalPages = pageCount(state);
@@ -117,7 +117,7 @@ function renderPage(page) {
 
   return {
     content: buildPage(current, state),
-    components: pagerRow('status', current, totalPages)
+    components: pagerRow('status', current, totalPages, ownerId)
   };
 }
 
@@ -127,7 +127,7 @@ module.exports = {
     .setDescription('See who the Santas and Grinches are right now.'),
 
   async execute(interaction) {
-    const view = renderPage(1);
+    const view = renderPage(1, interaction.user.id);
 
     return interaction.reply({
       content: view.content,
@@ -138,8 +138,8 @@ module.exports = {
   },
 
   // Called by the Previous / Next buttons. Updates the same message in place.
-  async showPage(interaction, page) {
-    const view = renderPage(page);
+  async showPage(interaction, page, ownerId) {
+    const view = renderPage(page, ownerId);
 
     return interaction.update({
       content: view.content,
