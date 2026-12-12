@@ -17,6 +17,7 @@ const RULES = {
   removegift: 'special',
   condition: 'everyone',
     glb: 'everyone',
+    'event-status': 'everyone',
     hlb: 'everyone',
 };
 

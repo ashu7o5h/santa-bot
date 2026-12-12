@@ -17,6 +17,14 @@ const saveOverride = db.prepare(`
 
 const deleteOverride = db.prepare('DELETE FROM config_overrides WHERE key = ?');
 
+// Changing santaGifts also changes every active Santa's balance by the same difference,
+// so a Santa keeps the gifts they already used.
+const adjustActiveSantaGifts = db.prepare(`
+  UPDATE santas
+  SET gifts_left = MAX(0, gifts_left + ?)
+  WHERE expires_at > ?
+`);
+
 function formatValue(value) {
   return typeof value === 'string' ? JSON.stringify(value) : String(value);
 }
@@ -152,12 +160,22 @@ module.exports = {
 
     config.settings[key] = next;
 
+    let adjusted = 0;
+
+    if (key === 'santaGifts') {
+      const delta = Number(next) - Number(previous);
+
+      if (delta !== 0) {
+        adjusted = adjustActiveSantaGifts.run(delta, Date.now()).changes;
+      }
+    }
+
     logEvent(
       `⚙️ ${interaction.user} changed \`${key}\` from \`${formatValue(previous)}\` to \`${formatValue(next)}\`.`
     );
 
     return interaction.reply({
-      content: `✅ \`${key}\` changed from \`${formatValue(previous)}\` to \`${formatValue(next)}\`. It applies right away and stays after restarts.`,
+      content: `✅ \`${key}\` changed from \`${formatValue(previous)}\` to \`${formatValue(next)}\`. It applies right away and stays after restarts.${key === 'santaGifts' ? ` ${adjusted} active Santa(s) were adjusted by the difference.` : ''}`,
       flags: MessageFlags.Ephemeral
     });
   },
