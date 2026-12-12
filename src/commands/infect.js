@@ -5,15 +5,13 @@ const { reserveInfection, finishInfection } = require('../grinch');
 const { logEvent } = require('../logger');
 
 function cooldownMs() {
-  return (Number(config.settings.grinchCooldownMinutes) || 30) * 60 * 1000;
+  return config.numberSetting('grinchCooldownMinutes') * 60 * 1000;
 }
 const seniorIds = new Set(config.giftAllowedUserIds || []);
 
 // Read at use time so /config changes apply without a restart.
 function graceMinutes() {
-  const minutes = Number(config.settings.newGrinchGraceMinutes);
-
-  return Number.isFinite(minutes) && minutes >= 0 ? minutes : 10;
+  return config.numberSetting('newGrinchGraceMinutes');
 }
 
 const errorMessages = {

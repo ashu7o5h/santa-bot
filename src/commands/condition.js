@@ -5,13 +5,13 @@ const config = require('../config');
 
 const MINUTE_MS = 60 * 1000;
 function grinchCooldownMs() {
-  return (Number(config.settings.grinchCooldownMinutes) || 20) * MINUTE_MS;
+  return config.numberSetting('grinchCooldownMinutes') * MINUTE_MS;
 }
 function healCooldownMs() {
-  return (Number(config.settings.healCooldownMinutes) || 30) * MINUTE_MS;
+  return config.numberSetting('healCooldownMinutes') * MINUTE_MS;
 }
 function giftCooldownMs() {
-  return (Number(config.settings.giftCooldownMinutes) || 5) * MINUTE_MS;
+  return config.numberSetting('giftCooldownMinutes') * MINUTE_MS;
 }
 const MAX_LENGTH = 1900;
 

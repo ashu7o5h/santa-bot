@@ -5,10 +5,10 @@ const config = require('../config');
 const { logEvent } = require('../logger');
 
 function cooldownMs() {
-  return (Number(config.settings.giftCooldownMinutes) || 5) * 60 * 1000;
+  return config.numberSetting('giftCooldownMinutes') * 60 * 1000;
 }
 function maxPerRecipient() {
-  return Number(config.settings.maxGiftsPerRecipient) || 2;
+  return config.numberSetting('maxGiftsPerRecipient');
 }
 const exemptIds = new Set(config.giftAllowedUserIds || []);
 

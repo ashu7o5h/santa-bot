@@ -6,12 +6,10 @@ const { logEvent } = require('../logger');
 
 const MINUTE_MS = 60 * 1000;
 function healCooldownMs() {
-  return (Number(config.settings.healCooldownMinutes) || 30) * MINUTE_MS;
+  return config.numberSetting('healCooldownMinutes') * MINUTE_MS;
 }
 function healImmunityMs() {
-  const minutes = Number(config.settings.healImmunityMinutes);
-
-  return (Number.isFinite(minutes) && minutes >= 0 ? minutes : 20) * MINUTE_MS;
+  return config.numberSetting('healImmunityMinutes') * MINUTE_MS;
 }
 const seniorIds = new Set(config.giftAllowedUserIds || []);
 
@@ -52,6 +50,16 @@ const endTerm = db.prepare(`
 const restoreGrinch = db.prepare(`
   INSERT OR REPLACE INTO grinches (user_id, is_original, expires_at, last_spread_at, immune_until)
   VALUES (?, ?, ?, ?, ?)
+`);
+
+const insertHealLog = db.prepare(`
+  INSERT INTO heal_log (healer_id, target_id, created_at)
+  VALUES (?, ?, ?)
+`);
+
+const deleteHealLog = db.prepare(`
+  DELETE FROM heal_log
+  WHERE id = ?
 `);
 
 const setLastHeal = db.prepare(`
@@ -107,9 +115,12 @@ const healTx = db.transaction((healerId, targetId, now, senior) => {
   endTerm.run(now, now + healImmunityMs(), targetId);
   setLastHeal.run(healerId, now);
 
+  const healLog = insertHealLog.run(healerId, targetId, now);
+
   return {
     ok: true,
     rollback: () => {
+      deleteHealLog.run(healLog.lastInsertRowid);
       restoreGrinch.run(
         previous.user_id,
         previous.is_original,
@@ -189,10 +200,15 @@ module.exports = {
       }
     }
 
-    logEvent(`💚 ${interaction.user} healed ${target}. Their Grinch term ended and they have 20 minutes of immunity.`);
+    const immunityMinutes = config.numberSetting('healImmunityMinutes');
+    const immunityText = immunityMinutes > 0
+      ? `${immunityMinutes} minutes of immunity from reinfection`
+      : 'no immunity from reinfection';
+
+    logEvent(`💚 ${interaction.user} healed ${target}. Their Grinch term ended and they have ${immunityText}.`);
 
     return interaction.editReply({
-      content: `💚 ${interaction.user} healed ${target}! Their Grinch term has ended. They now have 20 minutes of immunity from reinfection.`,
+      content: `💚 ${interaction.user} healed ${target}! Their Grinch term has ended. They now have ${immunityText}.`,
       allowedMentions: { users: [target.id] }
     });
   },

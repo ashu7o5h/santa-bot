@@ -16,6 +16,7 @@ const RULES = {
   addparticipant: 'special',
   condition: 'everyone',
     glb: 'everyone',
+    hlb: 'everyone',
 };
 
 const hasActiveSanta = db.prepare(`

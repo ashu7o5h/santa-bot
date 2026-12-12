@@ -5,7 +5,7 @@ const { logEvent } = require('./logger');
 
 let drawInProgress = false;
 function activityCutoffDay() {
-  return new Date(Date.now() - (config.settings.santaActiveWindowDays - 1) * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  return new Date(Date.now() - (Math.max(1, config.numberSetting('santaActiveWindowDays')) - 1) * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
 
 const getLiveState = db.prepare(`
@@ -131,7 +131,7 @@ const saveSelection = db.transaction((candidates, expiresAt, preexisting) => {
     insertSanta.run(
       member.id,
       expiresAt,
-      config.settings.santaGifts,
+      config.numberSetting('santaGifts'),
       current
     );
   }
@@ -200,10 +200,8 @@ async function drawSantaGroup(client) {
       previousIds = [];
     }
 
-    const configuredMax = Number(config.settings.santaMaxActive);
-    const maxActive = Number.isInteger(configuredMax) && configuredMax > 0
-      ? configuredMax
-      : 5;
+    // At least one Santa is always kept, so the event never runs with none.
+    const maxActive = Math.max(1, Math.floor(config.numberSetting('santaMaxActive')));
 
     const activeRecords = db.prepare(`
       SELECT user_id, expires_at
@@ -243,7 +241,7 @@ async function drawSantaGroup(client) {
       LIMIT ?
     `).all(
       activityCutoffDay(),
-      config.settings.santaActivePoolSize
+      Math.max(1, config.numberSetting('santaActivePoolSize'))
     );
 
     const activeGrinches = new Set(
@@ -285,7 +283,7 @@ async function drawSantaGroup(client) {
     }
 
     const duration =
-      config.settings.santaDurationHours * 60 * 60 * 1000;
+      config.numberSetting('santaDurationHours') * 60 * 60 * 1000;
 
     const expiresAt = now + duration;
     const successful = [];

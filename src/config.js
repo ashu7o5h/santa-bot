@@ -38,6 +38,14 @@ const settings = {
 
 const defaultSettings = { ...settings };
 
+// Current numeric value of a setting. A saved 0 is a real value and is kept.
+// The config.js default is used only when the value is not a number of 0 or more.
+function numberSetting(key) {
+  const value = Number(settings[key]);
+
+  return Number.isFinite(value) && value >= 0 ? value : defaultSettings[key];
+}
+
 function applyOverrides() {
   try {
     db.exec(`
@@ -75,4 +83,5 @@ module.exports = {
   giftAllowedUserIds: parseIdList(process.env.SENIOR_USER_IDS),
   settings,
   defaultSettings,
+  numberSetting,
 };

@@ -177,6 +177,16 @@ db.exec(`
 
   CREATE INDEX IF NOT EXISTS idx_infection_log_infector
     ON infection_log(infector_id);
+
+  CREATE TABLE IF NOT EXISTS heal_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    healer_id TEXT NOT NULL,
+    target_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_heal_log_healer
+    ON heal_log(healer_id);
 `);
 
 module.exports = db;

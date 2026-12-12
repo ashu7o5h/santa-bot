@@ -6,16 +6,16 @@ const { logEvent } = require('../logger');
 
 const HOUR_MS = 60 * 60 * 1000;
 function grinchDurationMs() {
-  return (Number(config.settings.grinchDurationHours) || 24) * HOUR_MS;
+  return config.numberSetting('grinchDurationHours') * HOUR_MS;
 }
 function grinchImmunityMs() {
-  return (Number(config.settings.grinchImmunityHours) || 1) * HOUR_MS;
+  return config.numberSetting('grinchImmunityHours') * HOUR_MS;
 }
 function santaDurationMs() {
-  return (Number(config.settings.santaDurationHours) || 24) * HOUR_MS;
+  return config.numberSetting('santaDurationHours') * HOUR_MS;
 }
 function santaGifts() {
-  return Number(config.settings.santaGifts) || 10;
+  return config.numberSetting('santaGifts');
 }
 const specialIds = new Set(config.giftAllowedUserIds || []);
 

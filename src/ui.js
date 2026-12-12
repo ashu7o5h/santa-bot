@@ -93,6 +93,18 @@ async function handleButton(client, interaction) {
 
     if (status) return status.showPage(interaction, Number(match[1]), ownerId);
   }
+
+  const giftsMatch = id.match(/^gifts:page:(\d+):(\d+)$/);
+
+  if (giftsMatch) {
+    const ownerId = giftsMatch[2];
+
+    if (await denyIfNotAllowed(interaction, ownerId)) return;
+
+    const gifts = client.commands.get('gifts');
+
+    if (gifts) return gifts.showPage(interaction, Number(giftsMatch[1]), ownerId);
+  }
 }
 
 // Posts a message in the channel for one user, mentions them, and removes it after `ms`.

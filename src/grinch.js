@@ -7,17 +7,17 @@ const HOUR_MS = 60 * MINUTE_MS;
 const ORIGINAL_GRACE_MS = 2 * MINUTE_MS;
 
 function durationMs() {
-  return (Number(config.settings.grinchDurationHours) || 24) * HOUR_MS;
+  return config.numberSetting('grinchDurationHours') * HOUR_MS;
 }
 function cooldownMs() {
-  return (Number(config.settings.grinchCooldownMinutes) || 20) * MINUTE_MS;
+  return config.numberSetting('grinchCooldownMinutes') * MINUTE_MS;
 }
 function immunityMs() {
-  return (Number(config.settings.grinchImmunityHours) || 1) * HOUR_MS;
+  return config.numberSetting('grinchImmunityHours') * HOUR_MS;
 }
 const FOREVER_MS = 4102444800000;
 function maxPercent() {
-  return Number(config.settings.maxGrinchPercent) || 30;
+  return config.numberSetting('maxGrinchPercent');
 }
 
 let maintaining = false;
@@ -49,9 +49,7 @@ const getLatestInfection = db.prepare(`
 
 // Read live from config.settings so /config changes apply without a restart.
 function newGrinchGraceMs() {
-  const minutes = Number(config.settings.newGrinchGraceMinutes);
-
-  return (Number.isFinite(minutes) && minutes >= 0 ? minutes : 10) * MINUTE_MS;
+  return config.numberSetting('newGrinchGraceMinutes') * MINUTE_MS;
 }
 
 const getOptedOut = db.prepare(`
