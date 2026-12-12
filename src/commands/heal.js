@@ -9,7 +9,9 @@ function healCooldownMs() {
   return (Number(config.settings.healCooldownMinutes) || 30) * MINUTE_MS;
 }
 function healImmunityMs() {
-  return (Number(config.settings.healImmunityMinutes) || 20) * MINUTE_MS;
+  const minutes = Number(config.settings.healImmunityMinutes);
+
+  return (Number.isFinite(minutes) && minutes >= 0 ? minutes : 20) * MINUTE_MS;
 }
 const seniorIds = new Set(config.giftAllowedUserIds || []);
 
