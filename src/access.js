@@ -14,6 +14,7 @@ const RULES = {
   removerole: 'special',
   event: 'special',
   addparticipant: 'special',
+  removegift: 'special',
   condition: 'everyone',
     glb: 'everyone',
     hlb: 'everyone',
