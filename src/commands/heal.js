@@ -209,7 +209,7 @@ module.exports = {
 
     return interaction.editReply({
       content: `💚 ${interaction.user} healed ${target}! Their Grinch term has ended. They now have ${immunityText}.`,
-      allowedMentions: { users: [target.id] }
+      allowedMentions: { parse: [] }
     });
   },
 };

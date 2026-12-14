@@ -127,7 +127,7 @@ module.exports = {
 
     return interaction.editReply({
       content: `🦠 ${interaction.user} infected ${target} with the Grinch!\nThe newly infected member ${graceText()}.\nYour next infection is ready <t:${nextInfectionAt}:R>.`,
-      allowedMentions: { users: [target.id] }
+      allowedMentions: { parse: [] }
     });
   },
 };
