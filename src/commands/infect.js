@@ -9,6 +9,15 @@ function cooldownMs() {
 }
 const seniorIds = new Set(config.giftAllowedUserIds || []);
 
+// Text for the grace period. A value of 0 means there is no grace period.
+function graceText() {
+  const minutes = config.numberSetting('newGrinchGraceMinutes');
+
+  return minutes > 0
+    ? `cannot infect others for ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`
+    : 'can infect others right away';
+}
+
 // Read at use time so /config changes apply without a restart.
 function graceMinutes() {
   return config.numberSetting('newGrinchGraceMinutes');
@@ -112,12 +121,12 @@ module.exports = {
       });
     }
 
-    logEvent(`🦠 ${interaction.user} infected ${target}. They cannot infect others for ${graceMinutes()} minutes.`);
+    logEvent(`🦠 ${interaction.user} infected ${target}. They ${graceText()}.`);
 
     const nextInfectionAt = Math.floor((reservation.now + cooldownMs()) / 1000);
 
     return interaction.editReply({
-      content: `🦠 ${interaction.user} infected ${target} with the Grinch!\nThe newly infected member cannot infect others for ${graceMinutes()} minutes.\nYour next infection is ready <t:${nextInfectionAt}:R>.`,
+      content: `🦠 ${interaction.user} infected ${target} with the Grinch!\nThe newly infected member ${graceText()}.\nYour next infection is ready <t:${nextInfectionAt}:R>.`,
       allowedMentions: { users: [target.id] }
     });
   },
